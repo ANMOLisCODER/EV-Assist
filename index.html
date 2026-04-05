@@ -1,0 +1,988 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EV Assist - Smart Electric Vehicle Management</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Leaflet CSS for Interactive Map -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+    
+    <script>
+        tailwind.config = {
+            darkMode: 'class', // Enable class-based dark mode
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        primary: '#0ea5e9', // Sky blue
+                        secondary: '#10b981', // Emerald green
+                        dark: '#0f172a'
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Smooth transitions for SPA feel */
+        .page-section {
+            display: none;
+            animation: fadeIn 0.4s ease-in-out;
+        }
+        .page-section.active {
+            display: block;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        /* Battery Dashboard Circular Progress */
+        .battery-circle {
+            background: conic-gradient(#10b981 85%, #e2e8f0 0);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .dark .battery-circle {
+            background: conic-gradient(#10b981 85%, #334155 0);
+        }
+        .battery-circle-inner {
+            background-color: white;
+            border-radius: 50%;
+        }
+        .dark .battery-circle-inner {
+            background-color: #1e293b;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        .dark ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        .dark ::-webkit-scrollbar-thumb { background: #475569; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        
+        /* Map Styles */
+        #map {
+            height: 400px;
+            width: 100%;
+            border-radius: 1rem;
+            z-index: 10;
+        }
+        /* Make map look cool in dark mode */
+        .dark .leaflet-layer,
+        .dark .leaflet-control-zoom-in,
+        .dark .leaflet-control-zoom-out,
+        .dark .leaflet-control-attribution {
+            filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%);
+        }
+
+        /* App Layout Styles */
+        body { margin: 0; overflow: hidden; }
+        .app-container { display: flex; height: 100vh; width: 100vw; }
+        .sidebar { transition: transform 0.3s ease-in-out; }
+        .main-content { flex: 1; overflow-y: auto; height: 100vh; }
+        
+        /* SOS Button Pulse Animation */
+        @keyframes pulse-red {
+            0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+            70% { box-shadow: 0 0 0 20px rgba(239, 68, 68, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+        }
+        .btn-sos { animation: pulse-red 2s infinite; }
+    </style>
+</head>
+<body class="bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100 font-sans min-h-screen transition-colors duration-200">
+
+    <!-- LOGIN VIEW (Separate from App) -->
+    <div id="login-view" class="min-h-screen flex items-center justify-center p-4 bg-slate-50 dark:bg-slate-900 z-50">
+        <div class="max-w-md w-full">
+            <div class="text-center mb-8">
+                <div class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-sky-100 dark:bg-sky-900/40 text-primary mb-4">
+                    <i data-lucide="zap" class="h-8 w-8"></i>
+                </div>
+                <h2 class="text-3xl font-bold text-slate-900 dark:text-white">Welcome Back</h2>
+                <p class="mt-2 text-slate-600 dark:text-slate-400">Sign in to EV Assist to continue.</p>
+            </div>
+
+            <div class="bg-white dark:bg-slate-800 p-8 rounded-3xl shadow-lg border border-slate-100 dark:border-slate-700">
+                <form onsubmit="window.handleDemoLogin(event)" class="space-y-6">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Email Address</label>
+                        <input type="email" id="demo-email" required value="anmol@gmail.com" placeholder="anmol@gmail.com" class="w-full border border-slate-200 dark:border-slate-600 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-primary bg-slate-50 dark:bg-slate-700 text-slate-900 dark:text-white placeholder-slate-400">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Password</label>
+                        <input type="password" id="demo-password" required value="anmol123" placeholder="••••••••" class="w-full border border-slate-200 dark:border-slate-600 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-primary bg-slate-50 dark:bg-slate-700 text-slate-900 dark:text-white placeholder-slate-400">
+                    </div>
+                    <button type="submit" class="w-full bg-primary hover:bg-sky-600 text-white font-bold py-3.5 rounded-xl shadow-md transition-all hover:-translate-y-0.5 flex justify-center items-center">
+                        Login securely <i data-lucide="arrow-right" class="ml-2 h-5 w-5"></i>
+                    </button>
+                </form>
+                <div class="mt-6 text-center text-sm text-slate-500 dark:text-slate-400">
+                    Demo Credentials: anmol@gmail.com / anmol123
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- APP VIEW (Hidden initially) -->
+    <div id="app-view" class="app-container" style="display: none;">
+        <!-- Sidebar Navigation (Matches Uploaded Screenshot) -->
+        <aside id="sidebar" class="sidebar fixed inset-y-0 left-0 z-50 w-64 bg-[#0a0a0a] border-r border-slate-800 transform -translate-x-full md:relative md:translate-x-0 flex flex-col transition-transform duration-300 ease-in-out">
+            <div class="flex items-center justify-between h-16 px-6 border-b border-slate-800 bg-[#0a0a0a]">
+                <div class="flex items-center cursor-pointer" onclick="navigate('home')">
+                    <i data-lucide="zap" class="h-8 w-8 text-primary"></i>
+                    <span class="ml-2 text-xl font-bold text-white tracking-tight">EV Assist</span>
+                </div>
+                <button id="close-sidebar-btn" class="md:hidden text-slate-400 hover:text-white">
+                    <i data-lucide="x" class="h-6 w-6"></i>
+                </button>
+            </div>
+            
+            <div class="flex-1 overflow-y-auto py-6 flex flex-col gap-2 px-3">
+                <a onclick="navigate('vehicles')" class="nav-item flex items-center px-4 py-3 rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer" data-target="vehicles">
+                    <i data-lucide="car" class="h-5 w-5 mr-3"></i> <span class="font-medium">My Vehicles</span>
+                </a>
+                <a onclick="navigate('stations')" class="nav-item flex items-center px-4 py-3 rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer" data-target="stations">
+                    <i data-lucide="zap" class="h-5 w-5 mr-3"></i> <span class="font-medium">Charging</span>
+                </a>
+                <a onclick="navigate('booking')" class="nav-item flex items-center px-4 py-3 rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer" data-target="booking">
+                    <i data-lucide="wrench" class="h-5 w-5 mr-3"></i> <span class="font-medium">Mechanics</span>
+                </a>
+                <a onclick="navigate('dashboard')" class="nav-item flex items-center px-4 py-3 rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer" data-target="dashboard">
+                    <i data-lucide="battery" class="h-5 w-5 mr-3"></i> <span class="font-medium">Battery Health</span>
+                </a>
+                <a onclick="navigate('emergency')" class="nav-item flex items-center px-4 py-3 rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer" data-target="emergency">
+                    <i data-lucide="shield-alert" class="h-5 w-5 mr-3"></i> <span class="font-medium">Emergency</span>
+                </a>
+            </div>
+            
+            <div class="p-4 border-t border-slate-800">
+                <a onclick="navigate('settings')" class="nav-item flex items-center px-4 py-3 rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer" data-target="settings">
+                    <i data-lucide="settings" class="h-5 w-5 mr-3"></i> <span class="font-medium">Settings</span>
+                </a>
+            </div>
+        </aside>
+
+        <!-- Main Content Area Wrapper -->
+        <div class="main-content flex flex-col bg-slate-50 dark:bg-slate-900">
+            <!-- Mobile Header -->
+            <header id="mobile-header" class="md:hidden bg-white dark:bg-slate-800 h-16 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between px-4 sticky top-0 z-40">
+                <div class="flex items-center cursor-pointer" onclick="navigate('vehicles')">
+                    <i data-lucide="zap" class="h-6 w-6 text-primary mr-2"></i>
+                    <span class="font-bold text-lg text-slate-900 dark:text-white">EV Assist</span>
+                </div>
+                <div class="flex items-center space-x-3">
+                    <button onclick="toggleTheme()" class="p-2 rounded-full bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-300">
+                        <!-- Use CSS classes instead of JS setAttribute to toggle icons safely -->
+                        <i data-lucide="moon" class="h-5 w-5 dark:hidden"></i>
+                        <i data-lucide="sun" class="h-5 w-5 hidden dark:block"></i>
+                    </button>
+                    <button id="mobile-menu-btn" class="text-slate-500 dark:text-slate-400 focus:outline-none p-2">
+                        <i data-lucide="menu" class="h-6 w-6"></i>
+                    </button>
+                </div>
+            </header>
+
+            <main class="flex-grow relative">
+        
+        <!-- HOME PAGE -->
+        <section id="home" class="page-section">
+            <!-- Hero -->
+            <div class="relative bg-dark overflow-hidden">
+                <div class="absolute inset-0">
+                    <img src="https://images.unsplash.com/photo-1593941707882-a5bba14938c7?ixlib=rb-4.0.3&auto=format&fit=crop&w=1920&q=80" alt="EV Charging" class="w-full h-full object-cover opacity-20 dark:opacity-30">
+                </div>
+                <div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-24 lg:py-32 flex flex-col items-center text-center">
+                    <h1 class="text-4xl md:text-5xl lg:text-6xl font-bold text-white tracking-tight mb-6">
+                        Smarter Care for Your <span class="text-primary">Electric Vehicle</span>
+                    </h1>
+                    <p class="text-lg md:text-xl text-slate-300 max-w-2xl mb-10">
+                        Monitor your battery health, locate fast-charging stations across the city, and book certified EV maintenance with just a few clicks.
+                    </p>
+                    <div class="flex flex-col sm:flex-row gap-4">
+                        <button onclick="navigate('stations')" class="px-8 py-3 bg-primary hover:bg-sky-600 text-white font-medium rounded-lg shadow-lg transition-all transform hover:-translate-y-0.5">
+                            Find Stations
+                        </button>
+                        <button onclick="navigate('dashboard')" class="px-8 py-3 bg-white dark:bg-slate-800 text-dark dark:text-white hover:bg-slate-50 dark:hover:bg-slate-700 font-medium rounded-lg shadow-lg transition-all transform hover:-translate-y-0.5 border border-transparent dark:border-slate-700">
+                            View Dashboard
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Features Grid -->
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+                <div class="text-center mb-12">
+                    <h2 class="text-3xl font-bold text-slate-900 dark:text-white">Why choose EV Assist?</h2>
+                    <p class="mt-4 text-slate-600 dark:text-slate-400">Everything you need for a seamless EV experience.</p>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+                    <!-- Feature 1 -->
+                    <div class="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 hover:shadow-md transition-shadow">
+                        <div class="w-12 h-12 bg-sky-100 dark:bg-sky-900/40 text-primary rounded-xl flex items-center justify-center mb-4">
+                            <i data-lucide="map-pin" class="h-6 w-6"></i>
+                        </div>
+                        <h3 class="text-xl font-semibold mb-2 dark:text-white">Live Station Locator</h3>
+                        <p class="text-slate-600 dark:text-slate-400">Find real-time availability for fast and standard chargers near you on our interactive map.</p>
+                    </div>
+                    <!-- Feature 2 -->
+                    <div class="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 hover:shadow-md transition-shadow">
+                        <div class="w-12 h-12 bg-emerald-100 dark:bg-emerald-900/40 text-secondary rounded-xl flex items-center justify-center mb-4">
+                            <i data-lucide="activity" class="h-6 w-6"></i>
+                        </div>
+                        <h3 class="text-xl font-semibold mb-2 dark:text-white">Battery Insights</h3>
+                        <p class="text-slate-600 dark:text-slate-400">Track degradation, temperature, and optimize charging cycles for longevity.</p>
+                    </div>
+                    <!-- Feature 3 -->
+                    <div class="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 hover:shadow-md transition-shadow">
+                        <div class="w-12 h-12 bg-indigo-100 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400 rounded-xl flex items-center justify-center mb-4">
+                            <i data-lucide="wrench" class="h-6 w-6"></i>
+                        </div>
+                        <h3 class="text-xl font-semibold mb-2 dark:text-white">Certified Service</h3>
+                        <p class="text-slate-600 dark:text-slate-400">Book maintenance directly with mechanics trained specifically for EVs.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- CHARGING STATIONS PAGE -->
+        <section id="stations" class="page-section py-12">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div class="flex flex-col md:flex-row md:items-center justify-between mb-8">
+                    <div>
+                        <h2 class="text-3xl font-bold text-slate-900 dark:text-white">Charging Stations</h2>
+                        <p class="mt-2 text-slate-600 dark:text-slate-400">Live availability in Bhiwandi & Thane.</p>
+                    </div>
+                </div>
+
+                <!-- Interactive Map Container -->
+                <div id="map" class="mb-8 border border-slate-200 dark:border-slate-700 shadow-sm relative z-0"></div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" id="station-list">
+                    <!-- Cards injected by JS -->
+                </div>
+            </div>
+        </section>
+
+        <!-- SERVICE BOOKING PAGE -->
+        <section id="booking" class="page-section py-12">
+            <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 overflow-hidden">
+                    <div class="bg-dark dark:bg-slate-900 p-6 text-white border-b border-slate-800">
+                        <h2 class="text-2xl font-bold flex items-center">
+                            <i data-lucide="calendar" class="mr-2 h-6 w-6 text-primary"></i>
+                            Book EV Service
+                        </h2>
+                        <p class="text-slate-300 mt-2 text-sm">Schedule a diagnostic, routine checkup, or repair.</p>
+                    </div>
+                    
+                    <form id="bookingForm" class="p-6 md:p-8 space-y-6" onsubmit="window.handleBooking(event)">
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <!-- Vehicle Details -->
+                            <div>
+                                <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Vehicle Make</label>
+                                <select name="make" required class="w-full border border-slate-200 dark:border-slate-600 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-primary bg-slate-50 dark:bg-slate-700 text-slate-900 dark:text-white">
+                                    <option value="">Select Make</option>
+                                    <option value="tata">Tata Motors (Nexon, Tiago, Punch)</option>
+                                    <option value="mg">MG Motor (ZS EV, Comet)</option>
+                                    <option value="hyundai">Hyundai (Ioniq, Kona)</option>
+                                    <option value="kia">Kia (EV6)</option>
+                                    <option value="mahindra">Mahindra (XUV400)</option>
+                                    <option value="byd">BYD</option>
+                                    <option value="other">Other</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Service Type</label>
+                                <select name="service_type" required class="w-full border border-slate-200 dark:border-slate-600 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-primary bg-slate-50 dark:bg-slate-700 text-slate-900 dark:text-white">
+                                    <option value="">Select Service</option>
+                                    <option value="routine">Routine Battery Health Check</option>
+                                    <option value="motor">Motor & Drivetrain Inspect</option>
+                                    <option value="software">Software Update</option>
+                                    <option value="brake">Brake Service</option>
+                                    <option value="issue">Report an Issue</option>
+                                </select>
+                            </div>
+
+                            <!-- Date & Time -->
+                            <div>
+                                <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Preferred Date</label>
+                                <input type="date" name="date" required class="w-full border border-slate-200 dark:border-slate-600 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-primary bg-slate-50 dark:bg-slate-700 text-slate-900 dark:text-white [&::-webkit-calendar-picker-indicator]:dark:filter [&::-webkit-calendar-picker-indicator]:dark:invert">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Preferred Time</label>
+                                <input type="time" name="time" required class="w-full border border-slate-200 dark:border-slate-600 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-primary bg-slate-50 dark:bg-slate-700 text-slate-900 dark:text-white [&::-webkit-calendar-picker-indicator]:dark:filter [&::-webkit-calendar-picker-indicator]:dark:invert">
+                            </div>
+
+                            <!-- Personal Details -->
+                            <div class="md:col-span-2">
+                                <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Full Name</label>
+                                <input type="text" name="fullName" required placeholder="John Doe" class="w-full border border-slate-200 dark:border-slate-600 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-primary bg-slate-50 dark:bg-slate-700 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500">
+                            </div>
+                            <div class="md:col-span-2">
+                                <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Contact Number</label>
+                                <input type="tel" name="phone" required placeholder="+91 00000 00000" class="w-full border border-slate-200 dark:border-slate-600 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-primary bg-slate-50 dark:bg-slate-700 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500">
+                            </div>
+                            <div class="md:col-span-2">
+                                <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Additional Notes</label>
+                                <textarea name="notes" rows="3" placeholder="Describe any issues..." class="w-full border border-slate-200 dark:border-slate-600 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-primary bg-slate-50 dark:bg-slate-700 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500"></textarea>
+                            </div>
+                        </div>
+
+                        <button type="submit" id="bookingBtn" class="w-full bg-primary hover:bg-sky-600 text-white font-semibold py-3 rounded-lg shadow-md transition-colors flex justify-center items-center">
+                            <i data-lucide="check-circle" class="mr-2 h-5 w-5"></i> Confirm Booking
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </section>
+
+        <!-- BATTERY DASHBOARD PAGE -->
+        <section id="dashboard" class="page-section py-12">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div class="mb-8">
+                    <h2 class="text-3xl font-bold text-slate-900 dark:text-white">Vehicle Dashboard</h2>
+                    <p class="mt-2 text-slate-600 dark:text-slate-400">Connected: MH04 AB 1234 (Tata Nexon EV)</p>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                    <!-- Main Charge Visual -->
+                    <div class="lg:col-span-1 bg-white dark:bg-slate-800 rounded-2xl p-8 shadow-sm border border-slate-100 dark:border-slate-700 flex flex-col items-center justify-center">
+                        <div class="w-48 h-48 battery-circle shadow-inner dark:shadow-none mb-6 relative">
+                            <div class="w-40 h-40 battery-circle-inner flex flex-col items-center justify-center shadow-lg dark:shadow-md">
+                                <span class="text-4xl font-bold text-slate-800 dark:text-white">85%</span>
+                                <span class="text-sm text-secondary font-medium mt-1 flex items-center">
+                                    <i data-lucide="zap" class="h-4 w-4 mr-1"></i> Charging
+                                </span>
+                            </div>
+                        </div>
+                        <h3 class="text-xl font-semibold dark:text-white">Estimated Range</h3>
+                        <p class="text-3xl font-bold text-primary mt-2">265 <span class="text-lg text-slate-500 dark:text-slate-400 font-normal">km</span></p>
+                    </div>
+
+                    <!-- Stats Grid -->
+                    <div class="lg:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <!-- Stat 1 -->
+                        <div class="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700">
+                            <div class="flex items-center justify-between mb-4">
+                                <div class="bg-orange-100 dark:bg-orange-900/40 p-2 rounded-lg text-orange-600 dark:text-orange-400">
+                                    <i data-lucide="thermometer" class="h-6 w-6"></i>
+                                </div>
+                                <span class="text-sm font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/30 px-2 py-1 rounded-full">Optimal</span>
+                            </div>
+                            <h4 class="text-slate-500 dark:text-slate-400 text-sm font-medium">Battery Temp</h4>
+                            <p class="text-2xl font-bold text-slate-900 dark:text-white mt-1">32°C</p>
+                        </div>
+                        <!-- Stat 2 -->
+                        <div class="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700">
+                            <div class="flex items-center justify-between mb-4">
+                                <div class="bg-purple-100 dark:bg-purple-900/40 p-2 rounded-lg text-purple-600 dark:text-purple-400">
+                                    <i data-lucide="heart-pulse" class="h-6 w-6"></i>
+                                </div>
+                                <span class="text-sm font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/30 px-2 py-1 rounded-full">Excellent</span>
+                            </div>
+                            <h4 class="text-slate-500 dark:text-slate-400 text-sm font-medium">State of Health (SoH)</h4>
+                            <p class="text-2xl font-bold text-slate-900 dark:text-white mt-1">98.2%</p>
+                        </div>
+                        <!-- Stat 3 -->
+                        <div class="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700">
+                            <div class="flex items-center justify-between mb-4">
+                                <div class="bg-blue-100 dark:bg-blue-900/40 p-2 rounded-lg text-blue-600 dark:text-blue-400">
+                                    <i data-lucide="plug-zap" class="h-6 w-6"></i>
+                                </div>
+                                <span class="text-sm font-medium text-slate-500 dark:text-slate-400">AC Fast</span>
+                            </div>
+                            <h4 class="text-slate-500 dark:text-slate-400 text-sm font-medium">Current Input</h4>
+                            <p class="text-2xl font-bold text-slate-900 dark:text-white mt-1">7.2 kW</p>
+                        </div>
+                        <!-- Stat 4 -->
+                        <div class="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700">
+                            <div class="flex items-center justify-between mb-4">
+                                <div class="bg-pink-100 dark:bg-pink-900/40 p-2 rounded-lg text-pink-600 dark:text-pink-400">
+                                    <i data-lucide="clock" class="h-6 w-6"></i>
+                                </div>
+                            </div>
+                            <h4 class="text-slate-500 dark:text-slate-400 text-sm font-medium">Time to Full Charge</h4>
+                            <p class="text-2xl font-bold text-slate-900 dark:text-white mt-1">1h 15m</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- FEEDBACK PAGE -->
+        <section id="feedback" class="page-section py-12">
+            <div class="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div class="text-center mb-8">
+                    <h2 class="text-3xl font-bold text-slate-900 dark:text-white">We value your feedback</h2>
+                    <p class="mt-2 text-slate-600 dark:text-slate-400">Help us improve your EV Assist experience.</p>
+                </div>
+
+                <div class="bg-white dark:bg-slate-800 p-6 md:p-8 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700">
+                    <form id="feedbackForm" onsubmit="window.handleFeedback(event)" class="space-y-6">
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Name</label>
+                            <input type="text" name="name" required class="w-full border border-slate-200 dark:border-slate-600 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-primary bg-slate-50 dark:bg-slate-700 text-slate-900 dark:text-white">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Email</label>
+                            <input type="email" name="email" required class="w-full border border-slate-200 dark:border-slate-600 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-primary bg-slate-50 dark:bg-slate-700 text-slate-900 dark:text-white">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">App Experience Rating</label>
+                            <div class="flex space-x-4">
+                                <label class="flex items-center cursor-pointer">
+                                    <input type="radio" name="rating" value="excellent" class="text-primary focus:ring-primary w-4 h-4" required>
+                                    <span class="ml-2 text-sm text-slate-700 dark:text-slate-300">Excellent 🤩</span>
+                                </label>
+                                <label class="flex items-center cursor-pointer">
+                                    <input type="radio" name="rating" value="good" class="text-primary focus:ring-primary w-4 h-4">
+                                    <span class="ml-2 text-sm text-slate-700 dark:text-slate-300">Good 🙂</span>
+                                </label>
+                                <label class="flex items-center cursor-pointer">
+                                    <input type="radio" name="rating" value="poor" class="text-primary focus:ring-primary w-4 h-4">
+                                    <span class="ml-2 text-sm text-slate-700 dark:text-slate-300">Needs Work 😕</span>
+                                </label>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Suggestions / Comments</label>
+                            <textarea name="suggestions" rows="4" required class="w-full border border-slate-200 dark:border-slate-600 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-primary bg-slate-50 dark:bg-slate-700 text-slate-900 dark:text-white"></textarea>
+                        </div>
+                        <button type="submit" id="feedbackBtn" class="w-full bg-dark hover:bg-slate-800 dark:bg-primary dark:hover:bg-sky-600 text-white font-semibold py-3 rounded-lg shadow-md transition-colors flex justify-center items-center">
+                            Submit Feedback
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </section>
+
+        <!-- MY VEHICLES PAGE -->
+        <section id="vehicles" class="page-section py-12">
+            <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div class="flex justify-between items-center mb-8">
+                    <div>
+                        <h2 class="text-3xl font-bold text-slate-900 dark:text-white">My Vehicles</h2>
+                        <p class="mt-2 text-slate-600 dark:text-slate-400">Manage your connected electric vehicles.</p>
+                    </div>
+                    <button onclick="showToast('Vehicle pairing scanner would open here.')" class="bg-primary hover:bg-sky-600 text-white px-4 py-2.5 rounded-lg font-medium flex items-center shadow-md transition-all hover:-translate-y-0.5">
+                        <i data-lucide="plus" class="h-5 w-5 mr-1"></i> Add Vehicle
+                    </button>
+                </div>
+                
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    <!-- Connected Vehicle Card -->
+                    <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 overflow-hidden relative transition-all hover:shadow-md">
+                        <div class="h-32 bg-slate-200 dark:bg-slate-700 relative overflow-hidden">
+                            <img src="https://images.unsplash.com/photo-1617788138017-80ad40651399?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80" class="w-full h-full object-cover opacity-90" alt="Tata Nexon EV">
+                            <div class="absolute top-4 right-4 bg-emerald-500 text-white text-xs font-bold px-3 py-1 rounded-full flex items-center shadow-lg">
+                                <i data-lucide="check-circle" class="h-3 w-3 mr-1"></i> Connected
+                            </div>
+                        </div>
+                        <div class="p-6">
+                            <h3 class="text-xl font-bold text-slate-900 dark:text-white">Tata Nexon EV</h3>
+                            <p class="text-slate-500 dark:text-slate-400 mb-4 font-mono text-sm">MH 04 AB 1234</p>
+                            
+                            <div class="grid grid-cols-2 gap-3 mb-6">
+                                <div class="bg-slate-50 dark:bg-slate-900/50 p-3 rounded-lg border border-slate-100 dark:border-slate-700">
+                                    <span class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Battery</span>
+                                    <span class="font-semibold text-emerald-600 dark:text-emerald-400 flex items-center"><i data-lucide="battery-medium" class="h-4 w-4 mr-1"></i> 85%</span>
+                                </div>
+                                <div class="bg-slate-50 dark:bg-slate-900/50 p-3 rounded-lg border border-slate-100 dark:border-slate-700">
+                                    <span class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Est. Range</span>
+                                    <span class="font-semibold text-slate-900 dark:text-white flex items-center"><i data-lucide="navigation" class="h-4 w-4 mr-1"></i> 265 km</span>
+                                </div>
+                            </div>
+                            
+                            <button onclick="navigate('dashboard')" class="w-full py-2.5 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg text-sm font-semibold transition-colors text-slate-700 dark:text-slate-300">
+                                View Battery Health
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- EMERGENCY PAGE -->
+        <section id="emergency" class="page-section py-12">
+            <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div class="text-center mb-10">
+                    <h2 class="text-3xl font-bold text-slate-900 dark:text-white text-red-600 dark:text-red-500 flex items-center justify-center">
+                        <i data-lucide="shield-alert" class="mr-2 h-8 w-8"></i> Emergency Assistance
+                    </h2>
+                    <p class="mt-2 text-slate-600 dark:text-slate-400">Get immediate help if you are stranded or in an accident.</p>
+                </div>
+
+                <div class="bg-white dark:bg-slate-800 rounded-3xl shadow-lg border-2 border-red-100 dark:border-red-900/30 p-8 text-center mb-8">
+                    <button onclick="window.triggerSOS()" class="btn-sos bg-red-600 hover:bg-red-700 text-white rounded-full w-48 h-48 flex flex-col items-center justify-center mx-auto shadow-2xl transition-transform hover:scale-105 active:scale-95">
+                        <i data-lucide="radio" class="h-14 w-14 mb-2"></i>
+                        <span class="text-3xl font-bold tracking-wider">SOS</span>
+                        <span class="text-xs opacity-90 mt-1 uppercase tracking-widest font-medium">Tap for Help</span>
+                    </button>
+                    <div id="sos-status" class="mt-8 min-h-[2rem] text-sm text-slate-500 dark:text-slate-400">
+                        Shares your live location with emergency contacts and nearby towing.
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <a href="tel:1033" class="bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-200 dark:border-slate-700 flex items-center hover:shadow-md transition-shadow group">
+                        <div class="bg-blue-100 dark:bg-blue-900/40 p-3.5 rounded-xl text-blue-600 dark:text-blue-400 mr-4 group-hover:scale-110 transition-transform">
+                            <i data-lucide="phone-call" class="h-6 w-6"></i>
+                        </div>
+                        <div>
+                            <h4 class="font-bold text-slate-900 dark:text-white text-lg">Highway Help (NHAI)</h4>
+                            <p class="text-sm font-medium text-slate-500 dark:text-slate-400 mt-0.5">Call 1033</p>
+                        </div>
+                    </a>
+                    <a href="tel:112" class="bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-200 dark:border-slate-700 flex items-center hover:shadow-md transition-shadow group">
+                        <div class="bg-red-100 dark:bg-red-900/40 p-3.5 rounded-xl text-red-600 dark:text-red-400 mr-4 group-hover:scale-110 transition-transform">
+                            <i data-lucide="alert-triangle" class="h-6 w-6"></i>
+                        </div>
+                        <div>
+                            <h4 class="font-bold text-slate-900 dark:text-white text-lg">National Emergency</h4>
+                            <p class="text-sm font-medium text-slate-500 dark:text-slate-400 mt-0.5">Call 112</p>
+                        </div>
+                    </a>
+                </div>
+            </div>
+        </section>
+
+        <!-- SETTINGS PAGE -->
+        <section id="settings" class="page-section py-12">
+            <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div class="mb-8">
+                    <h2 class="text-3xl font-bold text-slate-900 dark:text-white">Settings</h2>
+                    <p class="mt-2 text-slate-600 dark:text-slate-400">Manage your app preferences and account.</p>
+                </div>
+
+                <div class="space-y-6">
+                    <!-- Profile Section -->
+                    <div class="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700">
+                        <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-4 border-b border-slate-100 dark:border-slate-700 pb-3 flex items-center"><i data-lucide="user" class="h-5 w-5 mr-2 text-primary"></i> Profile Information</h3>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
+                            <div>
+                                <label class="block text-sm font-medium text-slate-500 dark:text-slate-400 mb-1">Name</label>
+                                <p class="font-semibold text-lg text-slate-900 dark:text-white">Anmol Jain</p>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-slate-500 dark:text-slate-400 mb-1">Location</label>
+                                <p class="font-semibold text-lg text-slate-900 dark:text-white">Bhiwandi, Maharashtra</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Appearance -->
+                    <div class="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700">
+                        <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-4 border-b border-slate-100 dark:border-slate-700 pb-3 flex items-center"><i data-lucide="palette" class="h-5 w-5 mr-2 text-primary"></i> Appearance</h3>
+                        <div class="flex items-center justify-between pt-2">
+                            <div>
+                                <h4 class="font-semibold text-slate-900 dark:text-white">Dark Mode</h4>
+                                <p class="text-sm text-slate-500 dark:text-slate-400">Toggle dark theme across the app.</p>
+                            </div>
+                            <button onclick="toggleTheme()" class="p-3 bg-slate-100 dark:bg-slate-700 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors shadow-sm">
+                                <i data-lucide="moon" class="h-6 w-6 dark:hidden"></i>
+                                <i data-lucide="sun" class="h-6 w-6 hidden dark:block text-yellow-400"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- App Data -->
+                    <div class="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700">
+                        <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-4 border-b border-slate-100 dark:border-slate-700 pb-3 flex items-center"><i data-lucide="database" class="h-5 w-5 mr-2 text-primary"></i> App Data</h3>
+                        <div class="flex items-center justify-between pt-2">
+                            <div>
+                                <h4 class="font-semibold text-slate-900 dark:text-white">Clear Local Cache</h4>
+                                <p class="text-sm text-slate-500 dark:text-slate-400">Reset saved offline data and preferences.</p>
+                            </div>
+                            <button onclick="window.clearCache()" class="px-5 py-2.5 border border-red-200 dark:border-red-900/50 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 rounded-xl transition-colors font-medium">
+                                Clear Data
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+            </main>
+
+            <!-- Footer Inside Content Wrapper -->
+            <footer class="bg-white dark:bg-slate-950 text-slate-400 py-6 border-t border-slate-200 dark:border-slate-800 mt-auto">
+                <div class="max-w-7xl mx-auto px-4 flex flex-col md:flex-row justify-between items-center text-sm">
+                    <span class="mb-2 md:mb-0">EV Assist v2.0</span>
+                    <span>&copy; 2026 EV Assist Inc.</span>
+                </div>
+            </footer>
+            
+        </div> <!-- End of main-content flex wrapper -->
+    </div> <!-- End of app-container -->
+
+    <!-- Custom Toast Notification -->
+    <div id="toast" class="fixed bottom-5 right-5 transform translate-y-full opacity-0 transition-all duration-300 z-50 bg-slate-900 dark:bg-white text-white dark:text-slate-900 px-6 py-4 rounded-lg shadow-2xl flex items-center max-w-sm pointer-events-none border border-transparent dark:border-slate-200">
+        <i data-lucide="check-circle-2" id="toast-success" class="hidden text-secondary mr-3 h-6 w-6 flex-shrink-0"></i>
+        <i data-lucide="alert-circle" id="toast-error" class="hidden text-red-400 mr-3 h-6 w-6 flex-shrink-0"></i>
+        <p id="toast-message" class="text-sm font-medium">Notification message here</p>
+    </div>
+
+    <!-- Leaflet JS Library -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+    <!-- Main Logic as Module (Includes Firebase) -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInWithCustomToken, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Initialize Lucide Icons
+        lucide.createIcons();
+
+        // ----------------------------------------
+        // Firebase Setup
+        // ----------------------------------------
+        let db, auth, currentUser;
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'ev-assist-default';
+
+        if (typeof __firebase_config !== 'undefined') {
+            try {
+                const firebaseConfig = JSON.parse(__firebase_config);
+                const app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+                
+                const initAuth = async () => {
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        await signInWithCustomToken(auth, __initial_auth_token);
+                    } else {
+                        await signInAnonymously(auth);
+                    }
+                };
+                
+                initAuth();
+                onAuthStateChanged(auth, (user) => {
+                    currentUser = user;
+                });
+            } catch (err) {
+                console.warn("Firebase Init failed. Falling back to Local Storage.", err);
+            }
+        }
+
+        // ----------------------------------------
+        // Dark Mode Logic
+        // ----------------------------------------
+        let isDark = localStorage.getItem('theme') === 'dark' || (!('theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        
+        function applyTheme() {
+            if (isDark) {
+                document.documentElement.classList.add('dark');
+            } else {
+                document.documentElement.classList.remove('dark');
+            }
+            // Removed direct JS DOM manipulation for icons here, avoiding the null property error.
+            // CSS classes (dark:hidden / dark:block) now handle icon toggling natively.
+        }
+        
+        // Initial Theme Application
+        applyTheme();
+
+        window.toggleTheme = function() {
+            isDark = !isDark;
+            localStorage.setItem('theme', isDark ? 'dark' : 'light');
+            applyTheme();
+        };
+
+        // ----------------------------------------
+        // Navigation Logic & Map Init
+        // ----------------------------------------
+        const sidebar = document.getElementById('sidebar');
+        const btn = document.getElementById('mobile-menu-btn');
+        const closeBtn = document.getElementById('close-sidebar-btn');
+        
+        btn.addEventListener('click', () => {
+            sidebar.classList.remove('-translate-x-full');
+        });
+        closeBtn.addEventListener('click', () => {
+            sidebar.classList.add('-translate-x-full');
+        });
+
+        let map;
+        let mapInitialized = false;
+
+        const pages = ['home', 'vehicles', 'stations', 'booking', 'dashboard', 'emergency', 'settings', 'feedback'];
+        
+        window.navigate = function(targetId) {
+            // Hide all sections
+            pages.forEach(p => {
+                const el = document.getElementById(p);
+                if(el) el.classList.remove('active');
+            });
+            // Show target
+            const targetEl = document.getElementById(targetId);
+            if(targetEl) targetEl.classList.add('active');
+            
+            // Update sidebar nav highlighting
+            document.querySelectorAll('.nav-item').forEach(link => {
+                if (link.dataset.target === targetId) {
+                    link.classList.remove('text-slate-400', 'hover:bg-slate-800');
+                    link.classList.add('bg-primary', 'text-white', 'hover:bg-sky-600', 'shadow-md');
+                } else {
+                    link.classList.add('text-slate-400', 'hover:bg-slate-800');
+                    link.classList.remove('bg-primary', 'text-white', 'hover:bg-sky-600', 'shadow-md');
+                }
+            });
+
+            // Close mobile sidebar if open
+            if(window.innerWidth < 768) {
+                sidebar.classList.add('-translate-x-full');
+            }
+            
+            // Scroll to top of main content container
+            const mainContent = document.querySelector('.main-content');
+            if(mainContent) mainContent.scrollTo(0, 0);
+
+            // Init Map when navigating to stations tab
+            if (targetId === 'stations') {
+                if (!mapInitialized) {
+                    setTimeout(initMap, 100);
+                } else {
+                    setTimeout(() => map.invalidateSize(), 100);
+                }
+            }
+        }
+
+        // Setup active state on initial load (Handled via Login Flow now)
+        window.navigate('vehicles');
+
+        // ----------------------------------------
+        // Demo Login Logic
+        // ----------------------------------------
+        window.handleDemoLogin = function(e) {
+            e.preventDefault();
+            const email = document.getElementById('demo-email').value.trim().toLowerCase();
+            const pwd = document.getElementById('demo-password').value.trim();
+
+            // Simple demo authentication check
+            if (email === 'anmol@gmail.com' && pwd === 'anmol123') {
+                // Hide login screen and show the main app layout
+                document.getElementById('login-view').style.display = 'none';
+                document.getElementById('app-view').style.display = 'flex';
+                
+                showToast("Login successful! Welcome back, Anmol.", true);
+                window.navigate('vehicles'); // Show vehicles page by default
+                
+                // Re-initialize icons just in case they were hidden during load
+                lucide.createIcons();
+            } else {
+                showToast("Invalid credentials! Use anmol@gmail.com and anmol123", false);
+            }
+        };
+
+        // ----------------------------------------
+        // Emergency & Settings Logic
+        // ----------------------------------------
+        window.triggerSOS = function() {
+            const status = document.getElementById('sos-status');
+            status.innerHTML = '<i data-lucide="loader-2" class="inline animate-spin mr-1 h-4 w-4"></i> Getting your location...';
+            lucide.createIcons();
+
+            // Demo mode: Sidha alert show karega 1 second ke baad
+            setTimeout(function() {
+                showToast("location fetched sending alert !", true);
+                status.innerHTML = `<span class="text-emerald-600 dark:text-emerald-400 font-medium">Alert sent! Help is on the way.</span>`;
+            }, 1000);
+        };
+
+        window.clearCache = function() {
+            localStorage.removeItem('ev_bookings');
+            localStorage.removeItem('ev_feedback');
+            showToast("Local app data cleared successfully.");
+        };
+
+        // ----------------------------------------
+        // Toast System
+        // ----------------------------------------
+        function showToast(message, isSuccess = true) {
+            const toast = document.getElementById('toast');
+            const toastMsg = document.getElementById('toast-message');
+            const iconSuccess = document.getElementById('toast-success');
+            const iconError = document.getElementById('toast-error');
+            
+            toastMsg.textContent = message;
+            
+            if(isSuccess) {
+                iconSuccess.classList.remove('hidden');
+                iconError.classList.add('hidden');
+            } else {
+                iconSuccess.classList.add('hidden');
+                iconError.classList.remove('hidden');
+            }
+
+            toast.classList.remove('translate-y-full', 'opacity-0');
+            setTimeout(() => toast.classList.add('translate-y-full', 'opacity-0'), 3500);
+        }
+
+        // ----------------------------------------
+        // Data Saving Handlers (Firebase + Fallback)
+        // ----------------------------------------
+        window.handleBooking = async function(e) {
+            e.preventDefault();
+            const btn = document.getElementById('bookingBtn');
+            const originalText = btn.innerHTML;
+            btn.innerHTML = '<i data-lucide="loader-2" class="mr-2 h-5 w-5 animate-spin"></i> Processing...';
+            btn.disabled = true;
+            lucide.createIcons();
+
+            const formData = new FormData(e.target);
+            const data = Object.fromEntries(formData.entries());
+
+            try {
+                if (db && currentUser) {
+                    // Save to Firestore (Private Data)
+                    const bookingsRef = collection(db, 'artifacts', appId, 'users', currentUser.uid, 'bookings');
+                    await addDoc(bookingsRef, { ...data, timestamp: serverTimestamp() });
+                } else {
+                    // Fallback to LocalStorage
+                    const localData = JSON.parse(localStorage.getItem('ev_bookings') || '[]');
+                    localData.push({ ...data, timestamp: new Date().toISOString() });
+                    localStorage.setItem('ev_bookings', JSON.stringify(localData));
+                }
+                showToast("Service booking confirmed! We'll send you an SMS shortly.");
+                e.target.reset();
+            } catch (err) {
+                console.error("Booking Error:", err);
+                showToast("Failed to complete booking. Please try again.", false);
+            } finally {
+                btn.innerHTML = originalText;
+                btn.disabled = false;
+                lucide.createIcons();
+            }
+        }
+
+        window.handleFeedback = async function(e) {
+            e.preventDefault();
+            const btn = document.getElementById('feedbackBtn');
+            const originalText = btn.innerHTML;
+            btn.innerHTML = 'Submitting...';
+            btn.disabled = true;
+
+            const formData = new FormData(e.target);
+            const data = Object.fromEntries(formData.entries());
+
+            try {
+                if (db && currentUser) {
+                    // Save to Firestore (Public/Global App Feedback)
+                    const feedbackRef = collection(db, 'artifacts', appId, 'public', 'data', 'feedback');
+                    await addDoc(feedbackRef, { ...data, timestamp: serverTimestamp() });
+                } else {
+                    // Fallback to LocalStorage
+                    const localData = JSON.parse(localStorage.getItem('ev_feedback') || '[]');
+                    localData.push({ ...data, timestamp: new Date().toISOString() });
+                    localStorage.setItem('ev_feedback', JSON.stringify(localData));
+                }
+                showToast("Thank you for your feedback! It has been saved.");
+                e.target.reset();
+            } catch (err) {
+                console.error("Feedback Error:", err);
+                showToast("Failed to submit feedback. Please try again.", false);
+            } finally {
+                btn.innerHTML = originalText;
+                btn.disabled = false;
+            }
+        }
+
+        // ----------------------------------------
+        // Map & Stations Data (Bhiwandi & Thane specific)
+        // ----------------------------------------
+        const stationsData = [
+            { name: "Thane Highway Hub (Tata Power)", status: "Available", distance: "4.2 km", lat: 19.2300, lng: 72.9800, type: "CCS2 • 50kW Fast", slots: "3/4 Available", color: "text-emerald-600 dark:text-emerald-400", bg: "bg-emerald-50 dark:bg-emerald-900/40" },
+            { name: "Bhiwandi Central Charge", status: "In Use", distance: "1.5 km", lat: 19.2900, lng: 73.0500, type: "Type 2 • 22kW AC", slots: "0/2 Available", color: "text-orange-600 dark:text-orange-400", bg: "bg-orange-50 dark:bg-orange-900/40" },
+            { name: "Khadak Road Shell Recharge", status: "Offline", distance: "0.8 km", lat: 19.2880, lng: 73.0450, type: "CCS2 • 60kW Fast", slots: "Maintenance", color: "text-slate-500 dark:text-slate-400", bg: "bg-slate-100 dark:bg-slate-800" },
+            { name: "Majiwada Metro EV Point", status: "Available", distance: "6.8 km", lat: 19.2230, lng: 72.9740, type: "CCS2 • 30kW Fast", slots: "1/2 Available", color: "text-emerald-600 dark:text-emerald-400", bg: "bg-emerald-50 dark:bg-emerald-900/40" },
+            { name: "Viviana Mall Basement Charge", status: "Available", distance: "8.1 km", lat: 19.2085, lng: 72.9650, type: "Type 2 • 7.2kW AC", slots: "8/10 Available", color: "text-emerald-600 dark:text-emerald-400", bg: "bg-emerald-50 dark:bg-emerald-900/40" },
+            { name: "Kalyan Phata Junction", status: "Available", distance: "12.4 km", lat: 19.1450, lng: 73.0300, type: "CCS2 • 50kW Fast", slots: "2/2 Available", color: "text-emerald-600 dark:text-emerald-400", bg: "bg-emerald-50 dark:bg-emerald-900/40" }
+        ];
+
+        function initMap() {
+            // Set map center slightly between Thane and Bhiwandi
+            map = L.map('map').setView([19.255, 73.01], 12);
+
+            // Add OpenStreetMap tiles
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+            }).addTo(map);
+
+            // Plot markers
+            stationsData.forEach(station => {
+                // Determine marker color roughly based on status
+                let markerIcon = L.divIcon({
+                    className: 'custom-div-icon',
+                    html: `<div style="background-color:${station.status === 'Available' ? '#10b981' : station.status === 'In Use' ? '#f97316' : '#64748b'}; width: 20px; height: 20px; border-radius: 50%; border: 3px solid white; box-shadow: 0 0 5px rgba(0,0,0,0.5);"></div>`,
+                    iconSize: [20, 20],
+                    iconAnchor: [10, 10]
+                });
+
+                L.marker([station.lat, station.lng], {icon: markerIcon}).addTo(map)
+                    .bindPopup(`
+                        <div style="font-family: Inter, sans-serif; padding: 4px;">
+                            <strong style="display: block; font-size: 14px; margin-bottom: 4px; color: #0f172a;">${station.name}</strong>
+                            <span style="font-size: 12px; font-weight: 600; color: ${station.status === 'Available' ? '#059669' : station.status === 'In Use' ? '#ea580c' : '#475569'}">${station.status}</span>
+                            <br><span style="font-size: 12px; color: #475569;">${station.type}</span>
+                        </div>
+                    `);
+            });
+
+            mapInitialized = true;
+        }
+
+        // Populate Station Cards List
+        const stationList = document.getElementById('station-list');
+        stationsData.forEach(station => {
+            const statusBadge = station.status === 'Available' 
+                ? `<span class="px-2.5 py-1 text-xs font-semibold rounded-full bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-400">${station.status}</span>`
+                : station.status === 'In Use'
+                ? `<span class="px-2.5 py-1 text-xs font-semibold rounded-full bg-orange-100 dark:bg-orange-900/50 text-orange-700 dark:text-orange-400">${station.status}</span>`
+                : `<span class="px-2.5 py-1 text-xs font-semibold rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">${station.status}</span>`;
+
+            const card = `
+                <div class="bg-white dark:bg-slate-800 rounded-2xl p-6 border border-slate-100 dark:border-slate-700 shadow-sm hover:shadow-md transition-all flex flex-col justify-between">
+                    <div>
+                        <div class="flex justify-between items-start mb-4">
+                            <div class="p-3 rounded-xl ${station.bg} ${station.color}">
+                                <i data-lucide="zap" class="h-6 w-6"></i>
+                            </div>
+                            ${statusBadge}
+                        </div>
+                        <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-1">${station.name}</h3>
+                        <p class="text-sm text-slate-500 dark:text-slate-400 mb-4">${station.type}</p>
+                    </div>
+                    
+                    <div class="mt-4 pt-4 border-t border-slate-100 dark:border-slate-700 flex items-center justify-between">
+                        <div class="flex items-center text-sm text-slate-600 dark:text-slate-400">
+                            <i data-lucide="navigation" class="h-4 w-4 mr-1 text-primary"></i>
+                            ${station.distance}
+                        </div>
+                        <div class="text-sm font-medium text-slate-800 dark:text-slate-200">
+                            ${station.slots}
+                        </div>
+                    </div>
+                </div>
+            `;
+            stationList.innerHTML += card;
+        });
+
+        // Final icon init for dynamic content
+        lucide.createIcons();
+    </script>
+</body>
+</html>
